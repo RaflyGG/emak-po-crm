@@ -96,4 +96,31 @@ public class OrdersController : ControllerBase
         });
 
     }
+
+    [HttpPatch("{id:long}/status")]
+    public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateOrderStatusDto request)
+    {
+        var order = await _db.Orders.FindAsync(id);
+        if (order == null)
+            return NotFound(new { message = "Order tidak ditemukan!" });
+
+        if (!string.IsNullOrEmpty(request.PaymentStatus))
+        {
+            var validPaymentStatuses = new[] { "paid", "unpaid" };
+            if (!validPaymentStatuses.Contains(request.PaymentStatus))
+                return BadRequest(new { message = "Status pembayaran harus 'paid' atau 'unpaid'!" });
+            order.PaymentStatus = request.PaymentStatus;
+        }
+
+        if (!string.IsNullOrEmpty(request.DeliveryStatus))
+        {
+            var validDeliveryStatuses = new[] { "pending", "cooking", "on_delivery", "delivered" };
+            if (!validDeliveryStatuses.Contains(request.DeliveryStatus))
+                return BadRequest(new { message = "Status pengiriman harus 'pending', 'cooking', 'on_delivery', atau 'delivered'!" });
+            order.DeliveryStatus = request.DeliveryStatus;
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(order);
+    }
 }
