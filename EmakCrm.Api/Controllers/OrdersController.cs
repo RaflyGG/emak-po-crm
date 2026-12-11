@@ -3,6 +3,8 @@ using EmakCrm.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using EmakCrm.Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
+using EmakCrm.Api.Services;
 
 namespace EmakCrm.Api.Controllers;
 
@@ -12,10 +14,12 @@ namespace EmakCrm.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly WhatsAppService _wa;
 
-    public OrdersController(AppDbContext db)
+    public OrdersController(AppDbContext db, WhatsAppService wa)
     {
         _db = db;
+        _wa = wa;
     }
 
     [HttpPost]
@@ -97,6 +101,7 @@ public class OrdersController : ControllerBase
 
     }
 
+    [Authorize(Roles = "admin,courier")]
     [HttpPatch("{id:long}/status")]
     public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateOrderStatusDto request)
     {
@@ -123,4 +128,60 @@ public class OrdersController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok(order);
     }
+
+    // GET /api/orders/po/{poBatchId} -> Daftar Antar Kurir + Link WA sekali klik!
+    [Authorize(Roles = "admin,courier")]
+    [HttpGet("po/{poBatchId:long}")]
+    public async Task<IActionResult> GetDeliveryList(long poBatchId)
+    {
+        // LANGKAH A: Tarik data Order + gabung Customer dari Supabase
+        var rawOrders = await _db.Orders
+            .Where(o => o.PoBatchId == poBatchId)
+            .Join(
+                _db.Customers,
+                o => o.CustomerId,
+                c => c.Id,
+                (o, c) => new
+                {
+                    o.Id,
+                    CustomerName = c.Name,
+                    c.Phone,
+                    c.Address,
+                    o.TotalAmount,
+                    o.PaymentMethod,
+                    o.PaymentStatus,
+                    o.DeliveryStatus,
+                    o.Notes
+                }
+            )
+            .OrderBy(x => x.Id)
+            .ToListAsync();
+
+        // LANGKAH B: Setelah data ada di C#, rakit link WhatsApp untuk tiap pesanan
+        var deliveryList = rawOrders.Select(x =>
+        {
+            var tagihan = x.PaymentStatus == "paid"
+                ? "Sudah LUNAS"
+                : $"Tagihan {x.PaymentMethod.ToUpper()} Rp{x.TotalAmount:N0}";
+
+            var pesan = $"Halo {x.CustomerName}, pesanan PO Anda ({tagihan}) sedang diantar ya!";
+
+            return new
+            {
+                x.Id,
+                x.CustomerName,
+                x.Phone,
+                x.Address,
+                x.TotalAmount,
+                x.PaymentMethod,
+                x.PaymentStatus,
+                x.DeliveryStatus,
+                x.Notes,
+                WhatsappLink = _wa.GenerateWhatsAppLink(x.Phone, pesan)
+            };
+        });
+
+        return Ok(deliveryList);
+    }
+
 }

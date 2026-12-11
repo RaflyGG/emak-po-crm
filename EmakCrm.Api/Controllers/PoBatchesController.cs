@@ -3,6 +3,7 @@ using EmakCrm.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using EmakCrm.Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 
 namespace EmakCrm.Api.Controllers;
 
@@ -24,6 +25,7 @@ public class PoBatchesController : ControllerBase
         return Ok(poBatches);
     }
 
+    [Authorize(Roles = "admin")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] PoBatch request)
     {
@@ -53,6 +55,7 @@ public class PoBatchesController : ControllerBase
         return CreatedAtAction(nameof(GetAllPoBatches), new { id = newPoBatch.Id }, newPoBatch);
     }
 
+    [Authorize(Roles = "admin")]
     [HttpGet("{id:long}/summary")]
     public async Task<IActionResult> GetPoBatchSummary(long id)
     {

@@ -9,6 +9,7 @@ using EmakCrm.Api.Data;
 using EmakCrm.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace EmakCrm.Api.Controllers;
 
@@ -53,6 +54,7 @@ public class ProductsController : ControllerBase
     // 2. CREATE: POST /api/products
     // Alur: Terima JSON -> Cek validasi -> Masukkan ke Supabase -> balas 201 Created
     // ------------------------------------------------------------------------
+    [Authorize(Roles = "admin")]
     [HttpPost]
     // [FromBody] = ambil JSON yang dikirim user di Body request, lalu ubah jadi objek 'Product'
     public async Task<IActionResult> Create([FromBody] Product request)
@@ -86,6 +88,7 @@ public class ProductsController : ControllerBase
     // 3. UPDATE: PUT /api/products/{id}  (contoh: PUT /api/products/1)
     // Alur: Cari data by ID -> Jika tidak ada balas 404 -> Validasi -> Timpa nilai -> Save -> 200 OK
     // ------------------------------------------------------------------------
+    [Authorize(Roles = "admin")]
     [HttpPut("{id:long}")] // '{id:long}' menangkap angka ID dari URL dan memasukkannya ke parameter 'long id'
     public async Task<IActionResult> Update(long id, [FromBody] Product request)
     {
@@ -117,6 +120,7 @@ public class ProductsController : ControllerBase
     // 4. DELETE (SOFT DELETE): DELETE /api/products/{id}
     // Alur: Cari data by ID -> Ubah IsActive = false (bukan hapus permanen!) -> Save -> 200 OK
     // ------------------------------------------------------------------------
+    [Authorize(Roles = "admin")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Deactivate(long id)
     {

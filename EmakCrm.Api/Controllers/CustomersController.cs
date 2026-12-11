@@ -2,6 +2,7 @@ using EmakCrm.Api.Data;
 using EmakCrm.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace EmakCrm.Api.Controllers;
 
@@ -17,6 +18,7 @@ public class CustomersController : ControllerBase
         _db = db;
     }
 
+    [Authorize(Roles = "admin")]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -32,11 +34,11 @@ public class CustomersController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(new { message = "Nama pelanggan tidak boleh kosong!" });
+        if (string.IsNullOrWhiteSpace(request.Phone))
+            return BadRequest(new { message = "Nomor telepon pelanggan tidak boleh kosong!" });
         var phoneExists = await _db.Customers.AnyAsync(c => c.Phone == request.Phone.Trim());
         if (phoneExists)
             return Conflict(new { message = "Nomor WA ini sudah terdaftar!" });
-        if (string.IsNullOrWhiteSpace(request.Phone))
-            return BadRequest(new { message = "Nomor telepon pelanggan tidak boleh kosong!" });
 
         var newCustomer = new Customer
         {

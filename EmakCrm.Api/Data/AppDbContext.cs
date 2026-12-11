@@ -26,4 +26,6 @@ public class AppDbContext : DbContext
     public DbSet<PoBatch> PoBatches => Set<PoBatch>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<User> Users => Set<User>();
 }
