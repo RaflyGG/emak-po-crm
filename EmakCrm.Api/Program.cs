@@ -16,6 +16,16 @@ using EmakCrm.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 // Daftarkan fitur Controller agar semua file di folder Controllers/ bisa diakses lewat URL
 builder.Services.AddControllers();
+
+//CORS: Biar browser/HP bisa minta data ke server ini tanpa error CORS (Cross-Origin Resource Sharing)
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
+
 // Colokkan kabel database: daftarkan AppDbContext pakai driver Npgsql (PostgreSQL)
 // Alamat koneksinya diambil secara aman dari User Secrets ("DefaultConnection")
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -52,6 +62,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseAuthentication(); // Wajib di atas! (1. Cek siapa lu dulu)
     app.UseAuthorization();  // (2. Baru cek boleh masuk ruangan nggak)
+    app.UseCors("AllowFrontend");
 }
 
 // Arahkan akses http biasa ke https yang aman
