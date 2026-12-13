@@ -1,0 +1,97 @@
+@page "/login"
+@page "/"
+@using System.Net.Http.Headers
+
+@inject IJSRuntime JS
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+@layout EmptyLayout 
+
+<PageTitle>Login Admin / Kurir</PageTitle>
+
+<div class="card p-4 mx-auto mt-5" style="max-width: 400px; ">
+    <h3 class="mb-3">Login PO Management</h3>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    <div class="mb-3">
+        <label class="form-label">Username</label>
+        <input class="form-control" @bind="username" placeholder="contoh: username123" />
+    </div>
+
+    
+
+    <div class="mb-3">
+        <label class="form-label">Password</label>
+        <input type="password" class="form-control" @bind="password" placeholder="******" />
+    </div>
+
+    <button class="btn btn-primary w-100" @onclick="HandleLogin" disabled="@isLoading">
+        @(isLoading ? "Memproses..." : "Masuk")
+    </button>
+    
+</div>
+
+@code {
+    private string username = "";
+    private string password = "";
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading = false;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = null;
+        successMessage = null;
+        isLoading = true;
+
+        try
+        {
+            // 1. Kirim username & password ke POST /api/auth/login
+            var response = await Http.PostAsJsonAsync("api/auth/login", new { username, password });
+
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = "Username atau password salah!";
+                return;
+            }
+
+            // 2. Baca token JWT dari jawaban Backend
+            var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+            if (result is not null)
+            {
+                // 3. Tempel Gelang JWT ke HttpClient -> otomatis kebawa ke semua halaman lain!
+                Http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", result.Token);
+                    Nav.NavigateTo("/dashboard");
+                    await JS.InvokeVoidAsync("localStorage.setItem", "jwt_token", result.Token);
+
+                successMessage = $"Berhasil login sebagai {result.Username} ({result.Role})!";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Gagal terhubung ke server: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    public class LoginResponse
+    {
+        public string Token { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,18 @@
+﻿@inherits LayoutComponentBase
+
+<div class="d-flex" style="min-height: 100vh;">
+    @* SIDEBAR KIRI: lebar fix 220px, latar gelap *@
+    <aside class="bg-dark text-white p-3" style="width: 220px;">
+        <h5 class="mb-4">Emak PO CRM</h5>
+        <nav class="nav flex-column gap-2">
+            <NavLink class="nav-link text-white" href="/dashboard">Dashboard</NavLink>
+            <NavLink class="nav-link text-white" href="/products">Menu Emak</NavLink>
+            <NavLink class="nav-link text-secondary mt-4" href="/login">Keluar</NavLink>
+        </nav>
+    </aside>
+
+    @* KONTEN KANAN: otomatis isi sisa lebar layar! *@
+    <main class="flex-grow-1 bg-light p-4">
+        @Body
+    </main>
+</div>

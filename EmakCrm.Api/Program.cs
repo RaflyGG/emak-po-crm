@@ -58,21 +58,13 @@ var app = builder.Build();
 // BABAK 2: Atur urutan jalur lalu lintas setiap request yang masuk (dari atas ke bawah)
 if (app.Environment.IsDevelopment())
 {
-    // Nyalakan dokumentasi API hanya saat ngoding di laptop lokal
     app.MapOpenApi();
-    app.UseAuthentication(); // Wajib di atas! (1. Cek siapa lu dulu)
-    app.UseAuthorization();  // (2. Baru cek boleh masuk ruangan nggak)
-    app.UseCors("AllowFrontend");
+    app.UseHttpsRedirection();
 }
 
-// Arahkan akses http biasa ke https yang aman
-app.UseHttpsRedirection();
+app.UseCors("AllowFrontend"); // 1. Di LUAR if biar nyala di Production!
+app.UseAuthentication();      // 2. Di LUAR if biar Login JWT nyala di Production!
+app.UseAuthorization();       // 3. Di LUAR if!
 
-// Pintu pengecekan izin akses / login (akan dipakai di Pos 4)
-app.UseAuthorization();
-
-// Arahkan URL tamu (misal /api/products) ke Controller yang cocok di folder Controllers/
 app.MapControllers();
-
-// BUKA TOKO! Server nyala terus mendengarkan request sampai dimatikan (Ctrl + C)
 app.Run();

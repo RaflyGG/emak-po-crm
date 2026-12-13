@@ -1,0 +1,167 @@
+@page "/dashboard"
+@using System.Net.Http.Headers
+@inject IJSRuntime JS
+@inject HttpClient Http
+
+<PageTitle>Dashboard</PageTitle>
+
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+else if (summary == null)
+{
+    <p><em>Memuat data...</em></p>
+}
+else
+{
+   <div class="row g-3 mb-4">
+    <div class="col-md-4"> <!-- 4 + 4 + 4 = 12! -->
+        <div class="card p-3">
+            <small class="text-muted">Total Pesanan</small>
+            <h3>@summary.TotalOrders Nota</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <small class="text-muted">Sudah Lunas</small>
+            <h3 class="text-success">Rp @summary.PaidRevenue.ToString("N0")</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <small class="text-muted">Belum Bayar / COD</small>
+            <h3 class="text-danger">Rp @summary.UnpaidRevenue.ToString("N0")</h3>
+        </div>
+    </div>
+</div>
+
+    @* BLOK 2: Rekap Masak Dapur *@
+    <h4 class="mb-2">Rekap Masak Dapur</h4>
+    <table class="table bg-white rounded mb-4">
+        <thead>
+            <tr>
+                <th>Nama Menu</th>
+                <th>Total Porsi</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var k in summary.KitchenSummaries)
+            {
+                <tr>
+                    <td>@k.ProductName</td>
+                    <td><strong>@k.TotalQuantity porsi</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @* BLOK 3: Daftar Antar Kurir *@
+    <h4 class="mb-2">Daftar Antar Kurir</h4>
+    <table class="table bg-white rounded">
+        <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Alamat</th>
+                <th>Tagihan</th>
+                <th>Status</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in deliveries)
+            {
+                <tr>
+                    <td>@o.CustomerName</td>
+                    <td>@o.Address</td>
+                    <td>Rp @o.TotalAmount.ToString("N0")</td>
+                    <td>@o.PaymentStatus / @o.DeliveryStatus</td>
+                    <td class="d-flex gap-2">
+                        <a href="@o.WhatsappLink" target="_blank" class="btn btn-success btn-sm">Chat WA</a>
+                        <button class="btn btn-primary btn-sm" @onclick="() => TandaiSelesai(o.Id)">
+                            Lunas & Sampai
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+}
+
+
+
+
+@code {
+
+private SummaryResponse? summary;
+private List<DeliveryItem> deliveries = new();
+public class SummaryResponse
+{
+    public int TotalOrders { get; set; }
+    public decimal TotalRevenue { get; set; }
+    public decimal PaidRevenue { get; set; }
+    public decimal UnpaidRevenue { get; set; }
+
+    public List<KitchenItem> KitchenSummaries { get; set; } = new();
+
+}
+private string? errorMessage;
+
+protected override async Task OnInitializedAsync() => await LoadData();
+
+private async Task LoadData()
+{
+    try
+    {
+        if (Http.DefaultRequestHeaders.Authorization is null)
+        {
+            var savedToken = await JS.InvokeAsync<string?>("localStorage.getItem", "jwt_token");
+            if (!string.IsNullOrEmpty(savedToken))
+            {
+                Http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", savedToken);
+            }
+        }
+
+        summary = await Http.GetFromJsonAsync<SummaryResponse>("api/pobatches/1/summary");
+        deliveries = await Http.GetFromJsonAsync<List<DeliveryItem>>("api/orders/po/1") ?? new();
+    }
+    catch (Exception ex)
+    {
+        errorMessage = $"Gagal memuat data: {ex.Message}";
+    }
+}
+
+private async Task TandaiSelesai(long orderId)
+{
+    var req = new HttpRequestMessage(HttpMethod.Patch, $"api/orders/{orderId}/status")
+    {
+        Content = JsonContent.Create(new { paymentStatus = "paid", deliveryStatus = "delivered" })
+    };
+    var res = await Http.SendAsync(req);
+    if (res.IsSuccessStatusCode)
+    {
+        await LoadData(); // Otomatis refresh angka Blok 1 & tabel!
+    }
+}
+
+public class KitchenItem
+{
+    public string ProductName { get; set; } = "";
+    public int TotalQuantity { get; set; }
+}
+
+public class DeliveryItem
+{
+    public long Id { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string? Address { get; set; }
+    public decimal TotalAmount { get; set; }
+    public string PaymentStatus { get; set; } = "";
+    public string DeliveryStatus { get; set; } = "";
+    public string WhatsappLink { get; set; } = "";
+}
+
+}
