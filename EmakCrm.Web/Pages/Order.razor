@@ -1,0 +1,186 @@
+@page "/pesan"
+@layout EmptyLayout
+@inject HttpClient Http
+
+<PageTitle>Pesan PO Emak</PageTitle>
+
+<div class="mx-auto" style="max-width: 600px;">
+    <h2 class="mb-1">Form Pesan PO Emak</h2>
+
+    @if (openPo is null)
+    {
+        <div class="alert alert-warning mt-3">Saat ini belum ada PO yang dibuka.</div>
+    }
+    else
+    {
+        <p class="text-muted mb-4">
+            <strong>@openPo.Title</strong> — Pengantaran: @openPo.DeliveryDate
+        </p>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        @if (orderSuccessId is not null)
+        {
+            <div class="alert alert-success">
+                <h5>Pesanan Berhasil Masuk! 🎉</h5>
+                <p class="mb-0">Nomor Nota: <strong>#@orderSuccessId</strong> — Total: <strong>Rp @orderSuccessTotal.ToString("N0")</strong></p>
+            </div>
+        }
+
+        @* 1. PILIH MENU & JUMLAH *@
+        <div class="card p-3 mb-3">
+            <h5 class="mb-3">1. Pilih Menu</h5>
+            @foreach (var item in menuItems)
+            {
+                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                    <div>
+                        <strong>@item.Name</strong><br />
+                        <small class="text-muted">Rp @item.Price.ToString("N0")</small>
+                    </div>
+                    <input type="number" min="0" class="form-control" style="width: 80px;" @bind="item.Quantity" />
+                </div>
+            }
+            <div class="text-end mt-2">
+                <strong>Estimasi Total: Rp @TotalEstimasi.ToString("N0")</strong>
+            </div>
+        </div>
+
+        @* 2. DATA CUSTOMER *@
+        <div class="card p-3 mb-3">
+            <h5 class="mb-3">2. Data Pemesan</h5>
+            <div class="mb-2">
+                <label class="form-label">Nama Lengkap</label>
+                <input class="form-control" @bind="customerName" placeholder="contoh: Bu Siti" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Nomor WhatsApp</label>
+                <input class="form-control" @bind="customerPhone" placeholder="0812xxxxxxxx" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Alamat Antar</label>
+                <input class="form-control" @bind="customerAddress" placeholder="Jl. Melati No. 10" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Metode Pembayaran</label>
+                <select class="form-select" @bind="paymentMethod">
+                    <option value="transfer">Transfer</option>
+                    <option value="cod">COD (Bayar saat diantar)</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Catatan (opsional)</label>
+                <input class="form-control" @bind="notes" placeholder="misal: sambal pisah" />
+            </div>
+        </div>
+
+        <button class="btn btn-success w-100 py-2 fs-5" @onclick="KirimPesanan" disabled="@isSubmitting">
+            @(isSubmitting ? "Mengirim Pesanan..." : "Pesan Sekarang")
+        </button>
+    }
+</div>
+
+@code {
+    private PoBatchItem? openPo;
+    private List<MenuOrderRow> menuItems = new();
+
+    private string customerName = "";
+    private string customerPhone = "";
+    private string customerAddress = "";
+    private string paymentMethod = "transfer";
+    private string notes = "";
+
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private long? orderSuccessId;
+    private decimal orderSuccessTotal;
+
+    private decimal TotalEstimasi => menuItems.Sum(x => x.Price * x.Quantity);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var batches = await Http.GetFromJsonAsync<List<PoBatchItem>>("api/pobatches") ?? new();
+        openPo = batches.FirstOrDefault(b => b.Status == "open");
+
+        var products = await Http.GetFromJsonAsync<List<ProductDto>>("api/products") ?? new();
+        menuItems = products.Select(p => new MenuOrderRow { Id = p.Id, Name = p.Name, Price = p.Price }).ToList();
+    }
+
+    private async Task KirimPesanan()
+    {
+        errorMessage = null;
+        orderSuccessId = null;
+
+        var selectedItems = menuItems.Where(x => x.Quantity > 0).ToList();
+        if (selectedItems.Count == 0)
+        {
+            errorMessage = "Pilih minimal 1 menu dulu ya!";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(customerName) || string.IsNullOrWhiteSpace(customerPhone))
+        {
+            errorMessage = "Nama dan Nomor WA wajib diisi!";
+            return;
+        }
+
+        isSubmitting = true;
+        try
+        {
+            // Step A: Find-or-Create Customer -> dapat customerId
+            var custRes = await Http.PostAsJsonAsync("api/customers/find-or-create", new
+            {
+                name = customerName,
+                phone = customerPhone,
+                address = customerAddress
+            });
+
+            if (!custRes.IsSuccessStatusCode)
+            {
+                errorMessage = "Gagal menyimpan data pemesan.";
+                return;
+            }
+
+            var customer = await custRes.Content.ReadFromJsonAsync<CustomerDto>();
+
+            // Step B: Kirim Order ke POST /api/orders
+            var orderRes = await Http.PostAsJsonAsync("api/orders", new
+            {
+                customerId = customer!.Id,
+                poBatchId = openPo!.Id,
+                paymentMethod,
+                notes,
+                items = selectedItems.Select(x => new { productId = x.Id, quantity = x.Quantity }).ToList()
+            });
+
+            if (!orderRes.IsSuccessStatusCode)
+            {
+                errorMessage = "Gagal membuat pesanan. Cek kembali pilihan menu Anda.";
+                return;
+            }
+
+            var orderResult = await orderRes.Content.ReadFromJsonAsync<OrderCreatedDto>();
+            orderSuccessId = orderResult?.OrderId;
+            orderSuccessTotal = orderResult?.TotalAmount ?? 0;
+
+            // Reset jumlah porsi setelah sukses
+            foreach (var m in menuItems) m.Quantity = 0;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    public class PoBatchItem { public long Id { get; set; } public string Title { get; set; } = ""; public string Status { get; set; } = ""; public string DeliveryDate { get; set; } = ""; }
+    public class ProductDto { public long Id { get; set; } public string Name { get; set; } = ""; public decimal Price { get; set; } }
+    public class MenuOrderRow { public long Id { get; set; } public string Name { get; set; } = ""; public decimal Price { get; set; } public int Quantity { get; set; } = 0; }
+    public class CustomerDto { public long Id { get; set; } }
+    public class OrderCreatedDto { public long OrderId { get; set; } public decimal TotalAmount { get; set; } }
+}

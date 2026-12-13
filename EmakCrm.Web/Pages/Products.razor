@@ -1,0 +1,137 @@
+@page "/products"
+@using System.Net.Http.Headers
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<PageTitle>Kelola Menu Emak</PageTitle>
+
+<h3 class="mb-3">Kelola Menu Emak</h3>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info">@message</div>
+}
+
+@* 1. FORM TAMBAH MENU BARU (POST /api/products) *@
+<div class="card p-3 mb-4">
+    <h5 class="mb-3">Tambah Menu Baru</h5>
+    <div class="row g-2">
+        <div class="col-md-5">
+            <input class="form-control" @bind="newName" placeholder="Nama menu (misal: Tahu Bacem)" />
+        </div>
+        <div class="col-md-4">
+            <input type="number" class="form-control" @bind="newPrice" placeholder="Harga (misal: 10000)" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-primary w-100" @onclick="TambahMenu">+ Tambah Menu</button>
+        </div>
+    </div>
+</div>
+
+@* 2. TABEL MENU AKTIF (GET + DELETE Soft Delete) *@
+@if (products == null)
+{
+    <p><em>Memuat menu...</em></p>
+}
+else if (products.Count == 0)
+{
+    <p>Belum ada menu aktif.</p>
+}
+else
+{
+    <table class="table bg-white rounded">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nama Menu</th>
+                <th>Harga</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in products)
+            {
+                <tr>
+                    <td>@p.Id</td>
+                    <td>@p.Name</td>
+                    <td>Rp @p.Price.ToString("N0")</td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" @onclick="() => NonaktifkanMenu(p.Id)">
+                            Nonaktifkan
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ProductItem>? products;
+    private string newName = "";
+    private decimal newPrice = 0;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PastikanTokenTerpasang();
+        await LoadProducts();
+    }
+
+    private async Task PastikanTokenTerpasang()
+    {
+        if (Http.DefaultRequestHeaders.Authorization is null)
+        {
+            var savedToken = await JS.InvokeAsync<string?>("localStorage.getItem", "jwt_token");
+            if (!string.IsNullOrEmpty(savedToken))
+            {
+                Http.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", savedToken);
+            }
+        }
+    }
+
+    private async Task LoadProducts()
+    {
+        products = await Http.GetFromJsonAsync<List<ProductItem>>("api/products");
+    }
+
+    private async Task TambahMenu()
+    {
+        message = null;
+        var res = await Http.PostAsJsonAsync("api/products", new { name = newName, price = newPrice });
+        if (res.IsSuccessStatusCode)
+        {
+            newName = "";
+            newPrice = 0;
+            message = "Menu berhasil ditambahkan!";
+            await LoadProducts();
+        }
+        else
+        {
+            message = $"Gagal menambah menu (Status: {res.StatusCode}). Pastikan sudah login sebagai admin & input valid.";
+        }
+    }
+
+    private async Task NonaktifkanMenu(long id)
+    {
+        message = null;
+        var res = await Http.DeleteAsync($"api/products/{id}");
+        if (res.IsSuccessStatusCode)
+        {
+            message = "Menu berhasil dinonaktifkan (Soft Delete).";
+            await LoadProducts();
+        }
+        else
+        {
+            message = $"Gagal menonaktifkan menu (Status: {res.StatusCode}).";
+        }
+    }
+
+    public class ProductItem
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = "";
+        public decimal Price { get; set; }
+    }
+}

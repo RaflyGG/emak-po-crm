@@ -53,4 +53,38 @@ public class CustomersController : ControllerBase
 
         return CreatedAtAction(nameof(GetAll), new { id = newCustomer.Id }, newCustomer);
     }
+
+
+    // POST /api/customers/find-or-create -> Cari berdasarkan No WA; kalau belum ada buat baru!
+    [HttpPost("find-or-create")]
+    public async Task<IActionResult> FindOrCreate([FromBody] Customer request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Phone))
+            return BadRequest(new { message = "Nama dan Nomor WA wajib diisi!" });
+
+        var phone = request.Phone.Trim();
+        var existing = await _db.Customers.FirstOrDefaultAsync(c => c.Phone == phone);
+
+        if (existing is not null)
+        {
+            existing.Name = request.Name.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Address))
+                existing.Address = request.Address.Trim();
+
+            await _db.SaveChangesAsync();
+            return Ok(existing);
+        }
+
+        var newCustomer = new Customer
+        {
+            Name = request.Name.Trim(),
+            Phone = phone,
+            Address = request.Address?.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Customers.Add(newCustomer);
+        await _db.SaveChangesAsync();
+        return StatusCode(201, newCustomer);
+    }
 }
